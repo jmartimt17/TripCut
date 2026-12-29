@@ -2200,7 +2200,7 @@ const hexToHex=h=>h;
 
 /* ---- fondo ---- */
 const STARS=Array.from({length:170},(_,i)=>{const r=n=>{const x=Math.sin((i+1)*n)*43758.5453;return x-Math.floor(x)};return[r(12.9),r(78.2),r(37.7)]});
-let _bd;function drawBackdrop(g,W,H,th){const k=W+'x'+H+th.n;if(!_bd||_bd.k!==k){const c=document.createElement('canvas');c.width=W;c.height=H;backdrop(c.getContext('2d'),W,H,th);_bd={k,c}}g.drawImage(_bd.c,0,0)}
+let _bd;function drawBackdrop(g,W,H,th){const k=W+'x'+H+th.n;if(!_bd||_bd.k!==k){const c=document.createElement('canvas');const q=Math.min(1,1080/Math.min(W,H));c.width=W*q;c.height=H*q;backdrop(c.getContext('2d'),c.width,c.height,th);_bd={k,c}}g.drawImage(_bd.c,0,0,W,H)}
 function backdrop(g,W,H,th){
   const l=g.createLinearGradient(0,0,0,H);l.addColorStop(0,th.sky[0]);l.addColorStop(1,th.sky[1]);g.fillStyle=l;g.fillRect(0,0,W,H);
   g.fillStyle=th.light?'rgba(40,60,90,.18)':'#fff';const m=Math.min(W,H);
@@ -2352,13 +2352,14 @@ function paintCountries(st){if(!opt().paint||!map.getSource('hl'))return;const o
   if(st.type==='intro')put(0,smooth(.5,.9,st.u));else if(st.type==='stay')put(st.i,1);else if(st.type==='leg'){if(stopK[st.i]===stopK[st.i+1])put(st.i,1);else{put(st.i,1-smooth(.25,.55,st.u));put(st.i+1,smooth(.45,.75,st.u))}}
   else if(st.final!==undefined){stopK.forEach((_,i)=>put(i,(i===stopK.length-1?1-.25*st.final:.75*st.final)*(1-smooth(0,.2,st.out))))}
   for(const f of HL.features){const k=f.properties.k,v=Math.round((o[k]||0)*50)/50;if(hlState[k]!==v){hlState[k]=v;map.setFeatureState({source:'hl',id:k},{o:v})}}}
+let satTile=256;
 function style(){hlState={};const t=th(),o=opt(),sat=o.theme==='sat',L=[],om=mz=>({type:'vector',tiles:ofmTiles,minzoom:0,maxzoom:mz});
   const src={world:{type:'geojson',data:COUNTRIES,tolerance:.2,maxzoom:6,buffer:16},bord:{type:'geojson',data:BORDERS,tolerance:.2,maxzoom:5,buffer:16},...(ofmOK?{ofm:om(sat?6:10)}:{}),
     hl:{type:'geojson',data:HL,promoteId:'k',tolerance:.3,maxzoom:8,buffer:32},
     clouds:{type:'image',url:clouds(),coordinates:[[-180,85],[180,85],[180,-85],[-180,-85]]}};
   const landy=sat||!ofmOK?t.water:['step',['zoom'],t.water,6.5,t.land];
   L.push({id:'bg',type:'background',paint:{'background-color':landy}},...(sat&&ofmOK?[]:[{id:'land',type:'fill',source:'world',paint:{'fill-color':t.land,'fill-antialias':false}}]));
-  if(sat){src.lo={type:'raster',tiles:[EOX],tileSize:256,maxzoom:3};src.hi={type:'raster',tiles:[EOX],tileSize:256,maxzoom:14};
+  if(sat){src.lo={type:'raster',tiles:[EOX],tileSize:256,maxzoom:3};src.hi={type:'raster',tiles:[EOX],tileSize:satTile,maxzoom:14};
     const p={'raster-fade-duration':0,'raster-saturation':['interpolate',['linear'],['zoom'],4,-.22,7,.12],'raster-contrast':['interpolate',['linear'],['zoom'],4,-.04,7,.05],'raster-brightness-min':.03,'raster-brightness-max':['interpolate',['linear'],['zoom'],4,.86,7,1]};
     L.push({id:'lo',type:'raster',source:'lo',paint:p},{id:'hi',type:'raster',source:'hi',paint:p})}
   else if(ofmOK)L.push({id:'green',type:'fill',source:'ofm','source-layer':'landcover',minzoom:5,filter:['in',['get','class'],['literal',['wood','grass','farmland']]],paint:{'fill-color':t.green,'fill-opacity':.7,'fill-antialias':false}},
@@ -2502,9 +2503,9 @@ new ResizeObserver(()=>fit()).observe($('#stageWrap'));
 /* viajes */
 $('#tname').onclick=()=>{tab=1;ui.body();$('#nm')?.focus()};
 $('#bTrips').onclick=trips;
-function trips(){modal(`<div class="hd"><h2>Mis viajes</h2><button class="chip" id="mx">Cerrar</button></div>${DB.trips.map((t,i)=>`<div class="li"><button style="flex:1;text-align:left" data-t="${i}"><b>${esc(t.name)}</b><small>${t.stops.length} paradas${i===DB.cur?' · abierto':''}</small></button><button class="chip" data-d="${i}">Duplicar</button><button class="chip" style="color:var(--bad)" data-x="${i}">Borrar</button></div>`).join('')}<button class="wide pri" id="tn">Nuevo viaje</button><button class="wide" id="ti">Importar archivo</button><button class="wide" id="te">Guardar copia de este viaje</button>`);
+function trips(){modal(`<div class="hd"><h2>Mis viajes</h2><button class="chip" id="mx">Cerrar</button></div>${DB.trips.map((t,i)=>`<div class="li"><button style="flex:1;text-align:left" data-t="${i}"><b>${esc(t.name)}</b><small>${t.stops.length} paradas${i===DB.cur?' · abierto':''}</small></button><button class="chip" data-d="${i}">Duplicar</button><button class="chip" style="color:var(--bad)" data-x="${i}">Borrar</button></div>`).join('')}<button class="wide pri" id="tn">Nuevo viaje</button><button class="wide" id="tv">Mis vídeos</button><button class="wide" id="ti">Importar archivo</button><button class="wide" id="te">Guardar copia de este viaje</button>`);
   $('#mx').onclick=close;const open=i=>{DB.cur=i;close();setPlay(false);change(false);ui.themes();fit();restyle();prefetch();$('#body').scrollTop=0};
-  $('#tn').onclick=()=>{DB.trips.push({id:uid(),name:'Mi viaje',opt:{...DEF},stops:[]});tab=0;open(DB.trips.length-1)};$('#ti').onclick=()=>$('#file').click();
+  $('#tn').onclick=()=>{DB.trips.push({id:uid(),name:'Mi viaje',opt:{...DEF},stops:[]});tab=0;open(DB.trips.length-1)};$('#tv').onclick=videos;$('#ti').onclick=()=>$('#file').click();
   $('#te').onclick=()=>share(new File([JSON.stringify({tripcut:1,home:DB.home,trip:trip()})],fname()+'.json',{type:'application/json'}));
   $('#card').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.t)open(+d.t);if(d.d){const c=JSON.parse(JSON.stringify(DB.trips[+d.d]));c.id=uid();c.name+=' (copia)';DB.trips.push(c);save();trips()}
    if(d.x){if(b.dataset.sure){DB.trips.splice(+d.x,1);if(!DB.trips.length)DB.trips.push({id:uid(),name:'Mi viaje',opt:{...DEF},stops:[]});DB.cur=clamp(DB.cur-(+d.x<DB.cur?1:0),0,DB.trips.length-1);change(false);ui.themes();restyle();fit();trips()}else{b.dataset.sure=1;b.textContent='¿Seguro?'}}}}
@@ -2529,8 +2530,8 @@ let preId=0;async function prefetch(){const id=++preId;if(opt().theme!=='sat')re
   const w=async()=>{while(q.length&&id===preId&&!exporting){try{await tile(q.shift().replace('tc:','https:'))}catch(e){return}}};w();w();w()}
 
 /* ---- exportar vídeo ---- */
-const RES={'720p':720,'1080p':1080};
-$('#bExport').onclick=()=>{if(tl.stops.length<2)return toast('Añade al menos dos paradas');setPlay(false);let r=DB.res||'720p',f=DB.fps||30;const draw=()=>{modal(`<h2>Exportar vídeo</h2><p class="hint" style="margin-top:0">${opt().format} · ${mmss(tl.total)} · ${nf.format(tl.km)} km</p><div class="row col"><span>Calidad</span><div class="chips">${Object.keys(RES).map(k=>`<button class="chip ${k===r?'on':''}" data-r="${k}">${k}</button>`).join('')}</div></div><div class="row col"><span>Fluidez</span><div class="chips">${[24,30,60].map(k=>`<button class="chip ${k===f?'on':''}" data-p="${k}">${k} fps</button>`).join('')}</div></div><button class="wide pri" id="xg">Crear vídeo</button><p class="hint">Se dibuja fotograma a fotograma en tu móvil. Deja la app abierta hasta que termine. Lo más rápido es 720p a 24 fps. El modo de bajo consumo lo ralentiza.</p>`);
+const RES={'720p':720,'1080p':1080,'2K':1440,'4K':2160};
+$('#bExport').onclick=()=>{if(tl.stops.length<2)return toast('Añade al menos dos paradas');setPlay(false);let r=DB.res||'720p',f=DB.fps||30;const draw=()=>{modal(`<h2>Exportar vídeo</h2><p class="hint" style="margin-top:0">${opt().format} · ${mmss(tl.total)} · ${nf.format(tl.km)} km</p><div class="row col"><span>Calidad</span><div class="chips">${Object.keys(RES).map(k=>`<button class="chip ${k===r?'on':''}" data-r="${k}">${k}</button>`).join('')}</div></div><div class="row col"><span>Fluidez</span><div class="chips">${[24,30,60].map(k=>`<button class="chip ${k===f?'on':''}" data-p="${k}">${k} fps</button>`).join('')}</div></div><button class="wide pri" id="xg">Crear vídeo</button><p class="hint">Se dibuja fotograma a fotograma en tu móvil. Deja la app abierta hasta que termine. El modo de bajo consumo lo ralentiza.${RES[r]>1080?` <b>${r}</b> tiene ${r==='4K'?9:4} veces más píxeles que 720p: tarda bastante más, pesa más y exige mucha memoria. Si se cierra, usa 1080p.`:''}</p>${DB.sp?.[r]?`<p class="hint num">Tiempo aproximado: ${mmss(tl.total*f*DB.sp[r]/1000+5)}</p>`:''}`);
   $('#card').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.r){r=DB.res=b.dataset.r;save();draw()}else if(b.dataset.p){f=DB.fps=+b.dataset.p;save();draw()}else if(b.id==='xg')runExport(RES[r],f)}};draw()};
 const camKey=s=>[...s.c,s.km,s.b,s.pitch].map(n=>n.toFixed(7)).join();
 const nap=ms=>new Promise(r=>setTimeout(r,ms));
@@ -2542,12 +2543,16 @@ async function runExport(short,fps){
   let enc;const t0=performance.now();
   try{
     if(!window.VideoEncoder)throw new Error('nocodec');
-    const br=Math.round(W*H*fps*(fps>30?.11:.17)),cands=[['avc',fps>30||short>720?'avc1.64002a':'avc1.640028'],['avc','avc1.640033'],['avc','avc1.4d0028'],['avc','avc1.42e02a'],['vp9','vp09.00.41.08'],['av1','av01.0.08M.08']];let cfg,mc;
-    for(const[m,c]of cands){const x={codec:c,width:W,height:H,bitrate:br,framerate:fps,...(m==='avc'?{avc:{format:'avc'}}:{})};try{if((await VideoEncoder.isConfigSupported(x)).supported){cfg=x;mc=m;break}}catch(e){}}
+    const big=short>1080||!!window.__big,br=Math.round(W*H*fps*(fps>30?.11:.17)*(short>1440?.55:short>1080?.75:1)),cands=[...(short>1080?[['avc',fps>30?'avc1.640034':'avc1.640033'],['avc','avc1.640034'],['hevc','hvc1.1.6.L153.B0'],['hevc','hvc1.1.6.L156.B0']]:[]),['avc',fps>30||short>720?'avc1.64002a':'avc1.640028'],['avc','avc1.640033'],['avc','avc1.4d0028'],['avc','avc1.42e02a'],['vp9','vp09.00.41.08'],['av1','av01.0.08M.08']];let cfg,mc;
+    for(const[m,c]of cands){const x={codec:c,width:W,height:H,bitrate:br,framerate:fps,...(m==='avc'?{avc:{format:'avc'}}:m==='hevc'?{hevc:{format:'hevc'}}:{})};try{if((await VideoEncoder.isConfigSupported(x)).supported){cfg=x;mc=m;break}}catch(e){}}
     if(!cfg)throw new Error('nocodec');
-    const mux=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:mc,width:W,height:H,frameRate:fps},fastStart:'in-memory'});let err;
+    // los vídeos grandes se van soltando en trozos para no llenar la memoria
+    const parts=[];let head=null,pos=0;const patches=[],onData=(d,at)=>{if(at<pos){patches.push([d.slice(),at]);return}if(!head)head=d.slice();else parts.push(new Blob([d]));pos=at+d.length};
+    const target=big?new Mp4Muxer.StreamTarget({onData,chunked:true,chunkSize:4*2**20}):new Mp4Muxer.ArrayBufferTarget();
+    const mux=new Mp4Muxer.Muxer({target,video:{codec:mc,width:W,height:H,frameRate:fps},fastStart:big?false:'in-memory'});let err,thumb='';
     enc=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});enc.configure(cfg);
     const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d',{alpha:false});
+    const ts=short>1440?90:short>720?128:256;if(ts!==satTile&&opt().theme==='sat'){satTile=ts;restyle()}
     const css=360,q=css/short;mapW=Math.round(W*q);mapH=Math.round(H*q);const box=$('#mapBox');box.style.width=mapW+'px';box.style.height=mapH+'px';map.setPixelRatio(.3);map.resize();
     // 1) recorrido rápido a baja resolución que solo descarga el mapa
     const N=Math.ceil(tl.total*fps-1e-6),STEP=1/6;let seen0='';rec=[];
@@ -2567,13 +2572,29 @@ async function runExport(short,fps){
       let w=0;if(!same)while(!map.areTilesLoaded()&&w<budget&&!cancel){const a=performance.now();await(w<8?tick():nap(4));w+=performance.now()-a}tm.wait+=w;
       if(w)map.redraw();if(w>=budget){if(++bad>2)budget=250}else if(w)bad=0;
       if(redo)paint(g,W,H,t,true); // en las pausas la imagen no cambia: se reutiliza
+      if(!thumb&&(st.type==='hold'||i===N-1)){const c=document.createElement('canvas');c.width=Math.round(180*Math.min(1,W/H*1.2));c.height=Math.round(c.width*H/W);c.getContext('2d').drawImage(cv,0,0,c.width,c.height);thumb=c.toDataURL('image/jpeg',.72)}
       const fr=new VideoFrame(cv,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});enc.encode(fr,{keyFrame:i%(fps*2)===0});fr.close();
-      {const a=performance.now();while(enc.encodeQueueSize>8)await nap(2);tm.enc+=performance.now()-a}
+      {const a=performance.now();while(enc.encodeQueueSize>(big?3:8))await nap(2);tm.enc+=performance.now()-a}
       if(i%5===0){const p=(i+1)/N,el=(performance.now()-t1)/1000;$('#xb').style.width=p*100+'%';$('#xt').textContent=`Dibujando… ${Math.round(p*100)} %`+(el>4?` · quedan unos ${mmss(el/p-el)}`:'');await tick()}}
-    await enc.flush();mux.finalize();done(new File([mux.target.buffer],fname()+'.mp4',{type:'video/mp4'}),(performance.now()-t0)/1000,tm)
+    await enc.flush();mux.finalize();
+    if(big)for(const[d,at]of patches){if(at+d.length>head.length)throw new Error('mux');head.set(d,at)}
+    const ms=(performance.now()-t1)/N,rk=Object.keys(RES).find(k=>RES[k]===short);if(rk){(DB.sp??={})[rk]=Math.round(ms*10)/10;save()}
+    done(new File(big?[head,...parts]:[target.buffer],fname()+'.mp4',{type:'video/mp4'}),(performance.now()-t0)/1000,tm,{name:trip().name,dur:tl.total,w:W,h:H,fps,res:rk||short+'p',km:tl.km,thumb})
   }catch(e){if(e.message==='cancel'){close();toast('Exportación cancelada')}else{console.error(e);modal(`<h2>No se ha podido crear el vídeo</h2><p class="hint">${e.message==='nocodec'?'Este navegador no permite crear vídeo. En iPhone necesitas iOS 16.4 o posterior.':'Prueba en 720p o cierra otras apps e inténtalo otra vez.'}</p><button class="wide" id="mx">Cerrar</button>`);$('#mx').onclick=close}}
-  finally{rec=null;[...BM.keys()].forEach(dropBM);try{enc&&enc.state!=='closed'&&enc.close()}catch(e){}delete map.triggerRepaint;if(map.getLayer('lo'))map.setLayoutProperty('lo','visibility','visible');exporting=false;modalLock=false;setWake(false);fit();dirty=true;needRoads()}}
-let lastURL;function done(f,secs,tm){if(lastURL)URL.revokeObjectURL(lastURL);lastURL=URL.createObjectURL(f);window.__last=f;modal(`<h2>Vídeo listo</h2><video id="exVid" src="${lastURL}" controls playsinline loop muted autoplay></video><p class="hint num">${(f.size/1e6).toFixed(1).replace('.',',')} MB · creado en ${mmss(secs)}<br><small>Mapa ${mmss(tm.map/1000)} · dibujo ${mmss(secs-(tm.map+tm.wait+tm.enc)/1000)} · esperas ${mmss(tm.wait/1000)} · vídeo ${mmss(tm.enc/1000)}</small></p><button class="wide pri" id="sv">Guardar o compartir</button><button class="wide" id="mx">Cerrar</button>`);$('#sv').onclick=()=>share(f);$('#mx').onclick=close}
+  finally{rec=null;if(satTile!==256){satTile=256;restyle()}[...BM.keys()].forEach(dropBM);try{enc&&enc.state!=='closed'&&enc.close()}catch(e){}delete map.triggerRepaint;if(map.getLayer('lo'))map.setLayoutProperty('lo','visibility','visible');exporting=false;modalLock=false;setWake(false);fit();dirty=true;needRoads()}}
+let lastURL;/* historial de vídeos (IndexedDB, en el propio dispositivo) */
+const vdb=()=>new Promise((ok,ko)=>{const q=indexedDB.open('tripcut',1);q.onupgradeneeded=()=>{q.result.createObjectStore('info',{keyPath:'id'});q.result.createObjectStore('file')};q.onsuccess=()=>ok(q.result);q.onerror=()=>ko(q.error)});
+const vtx=async(mode,fn)=>{const d=await vdb();try{return await new Promise((ok,ko)=>{const t=d.transaction(['info','file'],mode),q=fn(t.objectStore('info'),t.objectStore('file'));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>ko(t.error)})}finally{d.close()}};
+const vList=()=>vtx('readonly',i=>i.getAll()).then(l=>l.sort((a,b)=>b.at-a.at)).catch(()=>[]);
+async function vSave(f,m){const id=uid();try{navigator.storage?.persist?.();const buf=f.size<3e8?new Blob([f],{type:'video/mp4'}):f;await vtx('readwrite',(i,x)=>{i.put({id,at:Date.now(),size:f.size,file:f.name,...m});x.put(buf,id)});return true}catch(e){console.warn(e);return false}}
+const vDel=id=>vtx('readwrite',(i,x)=>{i.delete(id);x.delete(id)});
+const MB=n=>n>=1e9?(n/1e9).toFixed(1).replace('.',',')+' GB':(n/1e6).toFixed(n<1e7?1:0).replace('.',',')+' MB';
+async function videos(){const L=await vList(),tot=L.reduce((a,v)=>a+v.size,0);modal(`<div class="hd"><h2>Mis vídeos</h2><button class="chip" id="mx">Cerrar</button></div>${L.length?`<p class="hint num" style="margin-top:0">${L.length} ${L.length===1?'vídeo':'vídeos'} · ${MB(tot)} en este dispositivo</p><div class="res">${L.map(v=>`<button data-v="${v.id}"><img src="${v.thumb}" alt="" style="width:52px;height:74px;object-fit:cover;border-radius:8px;background:#000;flex:none"><span><b>${esc(v.name)}</b><small class="num">${new Date(v.at).toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'numeric'})} · ${mmss(v.dur)}<br>${esc(v.res)} · ${v.fps} fps · ${MB(v.size)}</small></span></button>`).join('')}</div>`:'<p class="hint">Aquí aparecerán los vídeos que exportes, para volver a verlos o compartirlos.</p>'}<button class="wide" id="vt">Volver a mis viajes</button>`,L.length>4);
+  $('#card').onclick=null;$('#mx').onclick=close;$('#vt').onclick=trips;const R=$('#card .res');if(R)R.onclick=e=>{const b=e.target.closest('[data-v]');if(b)playVideo(L.find(v=>v.id===b.dataset.v))}}
+async function playVideo(v){let b;try{b=await vtx('readonly',(i,x)=>x.get(v.id))}catch(e){}if(!b)return toast('Ese vídeo ya no está en el dispositivo');const f=new File([b],v.file||'viaje.mp4',{type:'video/mp4'});if(lastURL)URL.revokeObjectURL(lastURL);lastURL=URL.createObjectURL(f);
+  modal(`<h2>${esc(v.name)}</h2><video id="exVid" src="${lastURL}" controls playsinline loop muted autoplay></video><p class="hint num">${esc(v.res)} · ${v.fps} fps · ${MB(v.size)} · ${nf.format(v.km)} km</p><button class="wide pri" id="sv">Guardar o compartir</button><button class="wide" id="vb">Volver a mis vídeos</button><button class="wide bad" id="vx">Eliminar vídeo</button>`);
+  $('#card').onclick=null;$('#sv').onclick=()=>share(f);$('#vb').onclick=videos;$('#vx').onclick=async e=>{const x=e.currentTarget;if(!x.dataset.sure){x.dataset.sure=1;x.textContent='¿Eliminarlo para siempre?';return}await vDel(v.id);videos()}}
+function done(f,secs,tm,meta){vSave(f,meta).then(ok=>{const h=$('#vs');if(h)h.textContent=ok?'Guardado también en Mis vídeos.':'No cabe en Mis vídeos: guárdalo o compártelo antes de cerrar.'});if(lastURL)URL.revokeObjectURL(lastURL);lastURL=URL.createObjectURL(f);window.__last=f;modal(`<h2>Vídeo listo</h2><video id="exVid" src="${lastURL}" controls playsinline loop muted autoplay></video><p class="hint num">${(f.size/1e6).toFixed(1).replace('.',',')} MB · creado en ${mmss(secs)}<br><small>Mapa ${mmss(tm.map/1000)} · dibujo ${mmss(secs-(tm.map+tm.wait+tm.enc)/1000)} · esperas ${mmss(tm.wait/1000)} · vídeo ${mmss(tm.enc/1000)}</small><br><span id="vs"></span></p><button class="wide pri" id="sv">Guardar o compartir</button><button class="wide" id="mx">Cerrar</button>`);$('#sv').onclick=()=>share(f);$('#mx').onclick=close}
 
 /* arranque */
 initMap();tl=buildTimeline(trip().stops,opt(),ROADS);ui.head();ui.themes();ui.body();setPlay(false);fit();rebuild();requestAnimationFrame(loop);setTimeout(prefetch,2500);
