@@ -2317,7 +2317,11 @@ const TC=new Map();let pend=0;
 function tile(url){let p=TC.get(url);if(p){TC.delete(url);TC.set(url,p);return p}
   pend++;p=fetch(url,{signal:AbortSignal.timeout?.(15000)}).then(r=>{if(r.ok)return r.arrayBuffer();if(r.status===404||r.status===204)return new ArrayBuffer(0);throw new Error('HTTP '+r.status)}).finally(()=>pend--);
   p.catch(()=>TC.delete(url));TC.set(url,p);if(TC.size>3000)TC.delete(TC.keys().next().value);return p}
-maplibregl.addProtocol('tc',async q=>({data:(await tile(q.url.replace('tc:','https:'))).slice(0)}));maplibregl.setMaxParallelImageRequests?.(48);
+// al exportar, las imágenes se descodifican por adelantado y el mapa las recibe listas
+let rec=null,recT=0;const BM=new Map();
+const dropBM=u=>{const b=BM.get(u);if(b){BM.delete(u);b.p.then(x=>x&&x.close(),()=>{})}};
+function decodeAhead(u,t){if(!BM.has(u))BM.set(u,{t,p:tile(u).then(b=>createImageBitmap(new Blob([b]))).catch(()=>null)})}
+maplibregl.addProtocol('tc',async q=>{const u=q.url.replace('tc:','https:');if(rec&&u.includes('.jpg'))rec.push([recT,u]);const b=BM.get(u);if(b){BM.delete(u);const x=await b.p;if(x)return{data:x}}return{data:(await tile(u)).slice(0)}});maplibregl.setMaxParallelImageRequests?.(48);
 const EOX='tc://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg';
 const COUNTRIES=topojson.feature(WORLD,WORLD.objects.countries),BORDERS=topojson.mesh(WORLD,WORLD.objects.countries,(a,b)=>a!==b);
 let cloudURL;function clouds(){ if(cloudURL)return cloudURL; const w=1024,h=512,c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),im=x.createImageData(w,h);
@@ -2500,10 +2504,11 @@ let preId=0;async function prefetch(){const id=++preId;if(opt().theme!=='sat')re
 
 /* ---- exportar vídeo ---- */
 const RES={'720p':720,'1080p':1080};
-$('#bExport').onclick=()=>{if(tl.stops.length<2)return toast('Añade al menos dos paradas');setPlay(false);let r=DB.res||'720p',f=30;const draw=()=>{modal(`<h2>Exportar vídeo</h2><p class="hint" style="margin-top:0">${opt().format} · ${mmss(tl.total)} · ${nf.format(tl.km)} km</p><div class="row col"><span>Calidad</span><div class="chips">${Object.keys(RES).map(k=>`<button class="chip ${k===r?'on':''}" data-r="${k}">${k}</button>`).join('')}</div></div><div class="row col"><span>Fluidez</span><div class="chips">${[30,60].map(k=>`<button class="chip ${k===f?'on':''}" data-p="${k}">${k} fps</button>`).join('')}</div></div><button class="wide pri" id="xg">Crear vídeo</button><p class="hint">Se dibuja fotograma a fotograma en tu móvil. Deja la app abierta hasta que termine. En 720p a 30 fps va mucho más rápido, y el modo de bajo consumo lo ralentiza.</p>`);
-  $('#card').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.r){r=DB.res=b.dataset.r;save();draw()}else if(b.dataset.p){f=+b.dataset.p;draw()}else if(b.id==='xg')runExport(RES[r],f)}};draw()};
+$('#bExport').onclick=()=>{if(tl.stops.length<2)return toast('Añade al menos dos paradas');setPlay(false);let r=DB.res||'720p',f=DB.fps||30;const draw=()=>{modal(`<h2>Exportar vídeo</h2><p class="hint" style="margin-top:0">${opt().format} · ${mmss(tl.total)} · ${nf.format(tl.km)} km</p><div class="row col"><span>Calidad</span><div class="chips">${Object.keys(RES).map(k=>`<button class="chip ${k===r?'on':''}" data-r="${k}">${k}</button>`).join('')}</div></div><div class="row col"><span>Fluidez</span><div class="chips">${[24,30,60].map(k=>`<button class="chip ${k===f?'on':''}" data-p="${k}">${k} fps</button>`).join('')}</div></div><button class="wide pri" id="xg">Crear vídeo</button><p class="hint">Se dibuja fotograma a fotograma en tu móvil. Deja la app abierta hasta que termine. Lo más rápido es 720p a 24 fps. El modo de bajo consumo lo ralentiza.</p>`);
+  $('#card').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.r){r=DB.res=b.dataset.r;save();draw()}else if(b.dataset.p){f=DB.fps=+b.dataset.p;save();draw()}else if(b.id==='xg')runExport(RES[r],f)}};draw()};
 const camKey=s=>[...s.c,s.km,s.b,s.pitch].map(n=>n.toFixed(7)).join();
 const nap=ms=>new Promise(r=>setTimeout(r,ms));
+const _mc=new MessageChannel(),_mq=[];_mc.port1.onmessage=()=>_mq.shift()?.();const tick=()=>new Promise(r=>{_mq.push(r);_mc.port2.postMessage(0)}); // cede el paso sin el mínimo de 4 ms de setTimeout
 async function runExport(short,fps){
   const[a,b]=FMT[opt().format],k=short/Math.min(a,b),W=Math.round(a*k/2)*2,H=Math.round(b*k/2)*2;let cancel=false;
   modal(`<h2>Creando el vídeo</h2><div class="bar"><i id="xb"></i></div><p class="hint num" id="xt">Preparando…</p><button class="wide" id="xc">Cancelar</button>`);$('#card').onclick=null;modalLock=true;$('#xc').onclick=()=>cancel=true;
@@ -2517,25 +2522,30 @@ async function runExport(short,fps){
     const mux=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:mc,width:W,height:H,frameRate:fps},fastStart:'in-memory'});let err;
     enc=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});enc.configure(cfg);
     const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d',{alpha:false});
-    const css=400,q=css/short;mapW=Math.round(W*q);mapH=Math.round(H*q);const box=$('#mapBox');box.style.width=mapW+'px';box.style.height=mapH+'px';map.setPixelRatio(.3);map.resize();
+    const css=360,q=css/short;mapW=Math.round(W*q);mapH=Math.round(H*q);const box=$('#mapBox');box.style.width=mapW+'px';box.style.height=mapH+'px';map.setPixelRatio(.3);map.resize();
     // 1) recorrido rápido a baja resolución que solo descarga el mapa
-    const N=Math.ceil(tl.total*fps-1e-6),STEP=1/6;let seen0='';
-    for(let t=0;t<=tl.total;t+=STEP){if(cancel)throw new Error('cancel');const st=stateAt(tl,t,opt()),k=camKey(st);if(k!==seen0){seen0=k;camera(st);map.redraw()}
+    const N=Math.ceil(tl.total*fps-1e-6),STEP=1/6;let seen0='';rec=[];
+    for(let t=0;t<=tl.total;t+=STEP){if(cancel)throw new Error('cancel');const st=stateAt(tl,t,opt()),k=camKey(st);recT=t;if(k!==seen0){seen0=k;camera(st);map.redraw()}
       await nap(0);for(let w=0;pend>=40&&w<4000&&!cancel;w+=15)await nap(15);$('#xb').style.width=t/tl.total*100+'%';$('#xt').textContent='Descargando el mapa… '+Math.round(t/tl.total*100)+' %'}
     for(let w=0;pend&&w<12000&&!cancel;w+=50)await nap(50);
+    const ahead=rec;rec=null;let ap=0;const tm={map:performance.now()-t0,wait:0,enc:0};
     // 2) dibujo y codificación
-    map.setPixelRatio(short/css);map.resize();const t1=performance.now();let budget=2500,bad=0,prev='';
+    map.setPixelRatio(short/css);map.resize();const t1=performance.now();let budget=2500,bad=0,prev='',prevPic='';
     for(let i=0;i<N;i++){ if(cancel)throw new Error('cancel');if(err)throw err;
-      const t=i/fps,st=stateAt(tl,t,opt()),key=camKey(st),same=key===prev;prev=key;if(!same){camera(st);map.redraw()}
-      let w=0;if(!same)while(!map.areTilesLoaded()&&w<budget&&!cancel){const a=performance.now();await nap(4);w+=performance.now()-a}
-      if(w)map.redraw();window.__w=(window.__w||0)+w;if(w>=budget){if(++bad>2)budget=250}else if(w)bad=0;
-      paint(g,W,H,t,true);const fr=new VideoFrame(cv,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});enc.encode(fr,{keyFrame:i%(fps*2)===0});fr.close();
-      while(enc.encodeQueueSize>6)await nap(4);
-      if(i%5===0){const p=(i+1)/N,el=(performance.now()-t1)/1000;$('#xb').style.width=p*100+'%';$('#xt').textContent=`Dibujando… ${Math.round(p*100)} %`+(el>4?` · quedan unos ${mmss(el/p-el)}`:'');await nap(0)}}
-    await enc.flush();mux.finalize();done(new File([mux.target.buffer],fname()+'.mp4',{type:'video/mp4'}),(performance.now()-t0)/1000)
+      const t=i/fps,st=stateAt(tl,t,opt()),key=camKey(st),same=key===prev;prev=key;while(ap<ahead.length&&ahead[ap][0]<=t+1.5&&BM.size<140){decodeAhead(ahead[ap][1],ahead[ap][0]);ap++}
+      if(i%15===0)for(const[u,b]of BM)if(b.t<t-1)dropBM(u);
+      if(!same){camera(st);map.redraw()}
+      let w=0;if(!same)while(!map.areTilesLoaded()&&w<budget&&!cancel){const a=performance.now();await(w<8?tick():nap(4));w+=performance.now()-a}tm.wait+=w;
+      if(w)map.redraw();if(w>=budget){if(++bad>2)budget=250}else if(w)bad=0;
+      // en las pausas la imagen no cambia: se reutiliza
+      const pic=st.type==='stay'?key+'|'+st.i+'|'+(st.u>.5)+(tl.legs[st.i-1]&&tl.legs[st.i]&&tl.legs[st.i-1].mode!==tl.legs[st.i].mode?i:''):'';
+      if(!pic||pic!==prevPic)paint(g,W,H,t,true);prevPic=pic;const fr=new VideoFrame(cv,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});enc.encode(fr,{keyFrame:i%(fps*2)===0});fr.close();
+      {const a=performance.now();while(enc.encodeQueueSize>8)await nap(2);tm.enc+=performance.now()-a}
+      if(i%5===0){const p=(i+1)/N,el=(performance.now()-t1)/1000;$('#xb').style.width=p*100+'%';$('#xt').textContent=`Dibujando… ${Math.round(p*100)} %`+(el>4?` · quedan unos ${mmss(el/p-el)}`:'');await tick()}}
+    await enc.flush();mux.finalize();done(new File([mux.target.buffer],fname()+'.mp4',{type:'video/mp4'}),(performance.now()-t0)/1000,tm)
   }catch(e){if(e.message==='cancel'){close();toast('Exportación cancelada')}else{console.error(e);modal(`<h2>No se ha podido crear el vídeo</h2><p class="hint">${e.message==='nocodec'?'Este navegador no permite crear vídeo. En iPhone necesitas iOS 16.4 o posterior.':'Prueba en 720p o cierra otras apps e inténtalo otra vez.'}</p><button class="wide" id="mx">Cerrar</button>`);$('#mx').onclick=close}}
-  finally{try{enc&&enc.state!=='closed'&&enc.close()}catch(e){}delete map.triggerRepaint;exporting=false;modalLock=false;setWake(false);fit();dirty=true;needRoads()}}
-let lastURL;function done(f,secs){if(lastURL)URL.revokeObjectURL(lastURL);lastURL=URL.createObjectURL(f);window.__last=f;modal(`<h2>Vídeo listo</h2><video id="exVid" src="${lastURL}" controls playsinline loop muted autoplay></video><p class="hint num">${(f.size/1e6).toFixed(1).replace('.',',')} MB · creado en ${mmss(secs)}</p><button class="wide pri" id="sv">Guardar o compartir</button><button class="wide" id="mx">Cerrar</button>`);$('#sv').onclick=()=>share(f);$('#mx').onclick=close}
+  finally{rec=null;[...BM.keys()].forEach(dropBM);try{enc&&enc.state!=='closed'&&enc.close()}catch(e){}delete map.triggerRepaint;exporting=false;modalLock=false;setWake(false);fit();dirty=true;needRoads()}}
+let lastURL;function done(f,secs,tm){if(lastURL)URL.revokeObjectURL(lastURL);lastURL=URL.createObjectURL(f);window.__last=f;modal(`<h2>Vídeo listo</h2><video id="exVid" src="${lastURL}" controls playsinline loop muted autoplay></video><p class="hint num">${(f.size/1e6).toFixed(1).replace('.',',')} MB · creado en ${mmss(secs)}<br><small>Mapa ${mmss(tm.map/1000)} · dibujo ${mmss(secs-(tm.map+tm.wait+tm.enc)/1000)} · esperas ${mmss(tm.wait/1000)} · vídeo ${mmss(tm.enc/1000)}</small></p><button class="wide pri" id="sv">Guardar o compartir</button><button class="wide" id="mx">Cerrar</button>`);$('#sv').onclick=()=>share(f);$('#mx').onclick=close}
 
 /* arranque */
 initMap();tl=buildTimeline(trip().stops,opt(),ROADS);ui.head();ui.themes();ui.body();setPlay(false);fit();rebuild();requestAnimationFrame(loop);setTimeout(prefetch,2500);
