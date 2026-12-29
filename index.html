@@ -2340,7 +2340,7 @@ function style(){const t=th(),o=opt(),sat=o.theme==='sat',L=[],om='https://tiles
 let ofmOK=false,matrix=null,map,mapErr;
 const capLayer={id:'cap',type:'custom',renderingMode:'3d',render(gl,a){matrix=Array.from(a.defaultProjectionData.mainMatrix)}};
 function initMap(){try{map=new maplibregl.Map({container:'mapBox',style:style(),interactive:false,attributionControl:false,fadeDuration:0,pixelRatio:Math.min(devicePixelRatio||1,2),canvasContextAttributes:{antialias:true,preserveDrawingBuffer:true},maxTileCacheZoomLevels:6,maxPitch:80})}
-  catch(e){mapErr=e;$('#stageWrap').insertAdjacentHTML('beforeend','<p class="hint">Este navegador no puede mostrar el mapa 3D (WebGL desactivado).</p>');return}
+  catch(e){mapErr=e;$('#stageWrap').insertAdjacentHTML('beforeend','<p class="hint" style="position:absolute;left:0;right:0;margin:auto;width:210px;text-align:center">Este navegador no puede mostrar el mapa 3D (WebGL desactivado).</p>');return}
   map.on('style.load',()=>{if(!map.getLayer('cap'))map.addLayer(capLayer);dirty=true});
   map.on('data',e=>{dirty=true;});map.on('error',()=>{});
   fetch('https://tiles.openfreemap.org/planet').then(r=>{if(r.ok){ofmOK=true;const go=()=>exporting?setTimeout(go,2000):restyle();go()}}).catch(()=>{})}
@@ -2406,13 +2406,17 @@ const modal=(h,tall)=>{$('#card').className='card'+(tall?' tall':'');$('#card').
 let modalLock=false;$('#modal').onclick=e=>{if(e.target.id==='modal'&&!modalLock)close()};
 
 /* búsqueda de lugares */
-async function geocode(q,n=8){q=q.trim();const co=q.match(/^(-?\d+(?:[.,]\d+)?)[,;\s]+(-?\d+(?:[.,]\d+)?)$/);if(co){const la=+co[1].replace(',','.'),lo=+co[2].replace(',','.');if(Math.abs(la)<=90&&Math.abs(lo)<=180)return[{name:'Punto '+la.toFixed(2)+', '+lo.toFixed(2),lat:la,lng:lo,cc:'',sub:'Coordenadas'}]}
+const plain=x=>String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+async function geocode(q,n=8,near){q=q.trim();const co=q.match(/^(-?\d+(?:[.,]\d+)?)[,;\s]+(-?\d+(?:[.,]\d+)?)$/);if(co){const la=+co[1].replace(',','.'),lo=+co[2].replace(',','.');if(Math.abs(la)<=90&&Math.abs(lo)<=180)return[{name:'Punto '+la.toFixed(2)+', '+lo.toFixed(2),lat:la,lng:lo,cc:'',sub:'Coordenadas'}]}
   const J=u=>fetch(u,{signal:AbortSignal.timeout?.(9000)}).then(r=>{if(!r.ok)throw 0;return r.json()});
   const [a,b]=await Promise.allSettled([J(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=${n}&language=es`),J(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=${n}`)]);
   if(a.status==='rejected'&&b.status==='rejected')throw new Error('red');
   const A=(a.value?.results||[]).map(r=>({name:r.name,lat:r.latitude,lng:r.longitude,cc:(r.country_code||'').toLowerCase(),sub:[r.admin1,r.country].filter(Boolean).join(', '),pop:r.population||0}));
   const B=(b.value?.features||[]).filter(f=>f.properties.name).map(f=>({name:f.properties.name,lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],cc:(f.properties.countrycode||'').toLowerCase(),sub:[f.properties.city||f.properties.state,country(f.properties.countrycode)].filter(Boolean).join(', '),pop:0}));
-  const big=A.filter(r=>r.pop>3000),rest=A.filter(r=>r.pop<=3000),out=[];for(const r of[...big,...B.slice(0,3),...rest,...B.slice(3)])if(!out.some(x=>distKm(x,r)<8&&(x.name===r.name||x.sub===r.sub)))out.push(r);return out.slice(0,12)}
+  const big=A.filter(r=>r.pop>3000),rest=A.filter(r=>r.pop<=3000),out=[];for(const r of[...big,...B.slice(0,3),...rest,...B.slice(3)])if(!out.some(x=>distKm(x,r)<8&&(x.name===r.name||x.sub===r.sub)))out.push(r);
+  // primero el nombre exacto; entre iguales, el más poblado y cercano a la parada anterior
+  const k=plain(q),sc=x=>(plain(x.name)===k||plain(x.name+', '+country(x.cc))===k?100:0)+Math.log10((x.pop||0)+10)-(near?1.2*Math.log10(1+distKm(near,x)/300):0);
+  if(out.some(x=>plain(x.name)===k)||near)out.sort((x,y)=>sc(y)-sc(x));return out.slice(0,12)}
 function search(title,cb,init=''){modal(`<div class="hd"><h2>${title}</h2><button class="chip" id="mx">Cerrar</button></div><input class="tf" id="q" placeholder="Ciudad, lugar o coordenadas" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(init)}"><div class="res" id="res"></div>`,true);
   const q=$('#q');q.focus();let t,seq=0,R=[];const run=async()=>{const v=q.value.trim(),n=++seq;if(v.length<2){$('#res').innerHTML='';return}try{const r=await geocode(v);if(n!==seq||!$('#res'))return;R=r;$('#res').innerHTML=R.length?R.map((r,i)=>`<button data-r="${i}"><span class="f">${flag(r.cc)}</span><span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span></button>`).join(''):'<p class="hint">Sin resultados. Prueba con otro nombre o pega las coordenadas (41,38 2,17).</p>'}catch(e){if(n===seq&&$('#res'))$('#res').innerHTML='<p class="hint">No se ha podido buscar. Comprueba la conexión e inténtalo otra vez.</p>'}};
   q.oninput=()=>{clearTimeout(t);t=setTimeout(run,320)};q.onkeydown=e=>{if(e.key==='Enter'){clearTimeout(t);run()}};$('#mx').onclick=close;if(init)run();
@@ -2479,7 +2483,7 @@ async function share(f){try{if(navigator.canShare?.({files:[f]})){await navigato
 /* escribir la ruta de golpe */
 $('#bMagic').onclick=()=>{modal(`<h2>Escribir la ruta</h2><p class="hint">Un lugar por línea, en orden. Escribe «Casa» para volver a casa.</p><textarea class="tf" id="mg" placeholder="Casa&#10;Lisboa&#10;Oporto&#10;Casa"></textarea><button class="wide pri" id="mo">Añadir al viaje</button>`);$('#card').onclick=null;$('#mg').focus();
  $('#mo').onclick=async()=>{const L=$('#mg').value.split(/\n|>|→/).map(x=>x.trim()).filter(Boolean).slice(0,80);if(!L.length)return;if(L.some(x=>/^casa$/i.test(x))&&!DB.home){toast('Primero indica dónde está Casa');search('¿Dónde está tu casa?',p=>{DB.home={lat:p.lat,lng:p.lng,cc:p.cc};save();$('#bMagic').click();$('#mg').value=L.join('\n')});return}
-  const b=$('#mo');b.disabled=true;const miss=[],s=trip().stops,cache={};for(let i=0;i<L.length;i++){b.textContent=`Buscando ${i+1} de ${L.length}…`;let p;if(/^casa$/i.test(L[i]))p={...DB.home,name:'Casa',home:true};else try{p=cache[L[i]]||(cache[L[i]]=(await geocode(L[i],3))[0])}catch(e){}
+  const b=$('#mo');b.disabled=true;const miss=[],s=trip().stops,cache={};for(let i=0;i<L.length;i++){b.textContent=`Buscando ${i+1} de ${L.length}…`;let p;if(/^casa$/i.test(L[i]))p={...DB.home,name:'Casa',home:true};else try{p=cache[L[i]]||(cache[L[i]]=(await geocode(L[i],8,s[s.length-1]))[0])}catch(e){}
    if(p){const q={name:p.home?'Casa':p.name,lat:+(+p.lat).toFixed(5),lng:+(+p.lng).toFixed(5),cc:p.cc,mode:'plane',...(p.home?{home:true}:{})},l=s[s.length-1];if(l)l.mode=guess(l,q);s.push(q)}else miss.push(L[i])}
   close();change();toast(miss.length?'No encontrados: '+miss.join(', '):'Ruta añadida')}};
 
