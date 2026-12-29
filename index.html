@@ -2259,7 +2259,7 @@ function drawFrame(g,W,H,mapCanvas,matrix,tl,st,opt,th,title,credit){
       const W2=q.real?.02:.004;drawVehicle(g,pr,legAt(q,s,q.p3),useNext?add(legAt(q,W2,q.p3),legAt(q,0,q.p3),-1):add(legAt(q,1,q.p3),legAt(q,1-W2,q.p3),-1),q.mode,vpx,wpp,acc,al)}}}
   // etiquetas
   if(opt.labels){const lab=(i,a)=>{if(a<=.01)return;const s=tl.stops[i],v=V(s.lng,s.lat);if(pr.hidden(v))return;const q=pr.P(v);if(q&&q[0]>-m*.1&&q[0]<W+m*.1&&q[1]>-m*.1&&q[1]<H+m*.2)drawLabel(g,q,s,m,opt,1,a,false,W,H)};
-    if(st.type==='leg'){lab(st.i,1-smooth(.1,.24,st.u));lab(st.i+1,smooth(.66,.8,st.u))}
+    if(st.type==='leg'){lab(st.i,1-smooth(.1,.24,st.u));lab(st.i+1,smooth(.78,.9,st.u))}
     else if(st.type==='stay')lab(st.i,1); else if(st.type==='intro')lab(0,smooth(.78,.95,st.u));
     else{const a=smooth(.55,1,st.final||0)*ta;if(a>0){const used=[],seen={};[...tl.stops.keys()].reverse().sort((x,y)=>(tl.stops[y].home?1:0)-(tl.stops[x].home?1:0)).forEach(i=>{const s=tl.stops[i],k=s.name;if(seen[k])return;seen[k]=1;const v=V(s.lng,s.lat);if(pr.hidden(v))return;const q=pr.P(v);const b=drawLabel(g,q,s,m,opt,1,a,true);
         if(used.length<9&&!used.some(o=>b.x<o.x+o.w+4&&b.x+b.w+4>o.x&&b.y<o.y+o.h+3&&b.y+b.h+3>o.y)){used.push(b);b.draw()}})}}}
@@ -2359,7 +2359,7 @@ function style(){hlState={};const t=th(),o=opt(),sat=o.theme==='sat',L=[],om=mz=
   const landy=sat||!ofmOK?t.water:['step',['zoom'],t.water,6.5,t.land];
   L.push({id:'bg',type:'background',paint:{'background-color':landy}},...(sat&&ofmOK?[]:[{id:'land',type:'fill',source:'world',paint:{'fill-color':t.land,'fill-antialias':false}}]));
   if(sat){src.lo={type:'raster',tiles:[EOX],tileSize:256,maxzoom:3};src.hi={type:'raster',tiles:[EOX],tileSize:256,maxzoom:14};
-    const p={'raster-fade-duration':0,'raster-saturation':.18,'raster-contrast':.06,'raster-brightness-min':.05};
+    const p={'raster-fade-duration':0,'raster-saturation':['interpolate',['linear'],['zoom'],4,-.22,7,.12],'raster-contrast':['interpolate',['linear'],['zoom'],4,-.04,7,.05],'raster-brightness-min':.03,'raster-brightness-max':['interpolate',['linear'],['zoom'],4,.86,7,1]};
     L.push({id:'lo',type:'raster',source:'lo',paint:p},{id:'hi',type:'raster',source:'hi',paint:p})}
   else if(ofmOK)L.push({id:'green',type:'fill',source:'ofm','source-layer':'landcover',minzoom:5,filter:['in',['get','class'],['literal',['wood','grass','farmland']]],paint:{'fill-color':t.green,'fill-opacity':.7,'fill-antialias':false}},
     {id:'water',type:'fill',source:'ofm','source-layer':'water',minzoom:6.5,paint:{'fill-color':t.water}},
