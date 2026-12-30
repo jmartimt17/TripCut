@@ -2481,7 +2481,7 @@ function world(){const d=worldData(),n=Object.keys(d.cc).length;$('#hnew').hidde
   $('#ws').onclick=()=>{const c=document.createElement('canvas');c.width=1080;c.height=1350;const g=c.getContext('2d');drawWorld(g,1080,1350,d,opt().color);g.textAlign='center';g.fillStyle='#fff';g.font=`800 92px ${SYS}`;g.fillText('Mi mundo',540,190);g.font=`800 120px ${SYS}`;g.fillText(n+(n===1?' país':' países'),540,1010);g.font=`600 42px ${SYS}`;g.fillStyle='#98a4b0';g.fillText(`${d.places} lugares · ${nf.format(d.km)} km`,540,1085);g.font=`54px ${SYS}`;Object.keys(d.cc).slice(0,28).forEach((k,i,a)=>{const r=Math.floor(i/14),m=Math.min(14,a.length-r*14);g.fillText(flag(k),540+((i%14)-(m-1)/2)*70,1180+r*70)});c.toBlob(b=>share(new File([b],'mi-mundo.png',{type:'image/png'})),'image/png')}}
 
 /* ---- póster y texto ---- */
-async function poster(){modal('<h2>Creando el póster</h2><p class="hint">Un momento…</p>');modalLock=true;exporting=true;try{const[a,b]=FMT[opt().format],k=1440/Math.min(a,b),W=Math.round(a*k),H=Math.round(b*k),s=360/1440;await Promise.race([hlWait,nap(5000)]);syncCountries();mapW=Math.round(W*s);mapH=Math.round(H*s);const box=$('#mapBox');box.style.width=mapW+'px';box.style.height=mapH+'px';map.setPixelRatio(4);map.resize();
+async function poster(){modal('<h2>Creando el póster</h2><p class="hint">Un momento…</p>');modalLock=true;exporting=true;try{if(!mapOK())await reviveMap();const[a,b]=FMT[opt().format],k=1440/Math.min(a,b),W=Math.round(a*k),H=Math.round(b*k),s=360/1440;await Promise.race([hlWait,nap(5000)]);syncCountries();mapW=Math.round(W*s);mapH=Math.round(H*s);const box=$('#mapBox');box.style.width=mapW+'px';box.style.height=mapH+'px';map.setPixelRatio(4);map.resize();
   const h=tl.seg.find(x=>x.type==='hold'),st=stateAt(tl,h.t0+h.dur*.5,{...opt(),card:true});Object.assign(st,{poster:1,card:1,cnt:1,final:1,out:0});camera(st);map.redraw();for(let w=0;w<7000&&!map.areTilesLoaded();w+=30)await nap(30);camera(st);map.redraw();const c=document.createElement('canvas');c.width=W;c.height=H;drawFrame(c.getContext('2d'),W,H,map.getCanvas(),matrix,tl,st,{...opt(),dim:false},th(),trip().name,CREDIT());const bl=await new Promise(r=>c.toBlob(r,'image/jpeg',.93)),f=new File([bl],fname()+'-poster.jpg',{type:'image/jpeg'});if(lastURL)URL.revokeObjectURL(lastURL);lastURL=URL.createObjectURL(bl);window.__poster=f;
   modal(`<h2>Póster listo</h2><img src="${lastURL}" alt="Póster del viaje" style="display:block;max-width:100%;max-height:52dvh;margin:auto;border-radius:14px"><button class="wide pri" id="sv">Guardar o compartir</button><button class="wide" id="mx">Cerrar</button>`);$('#sv').onclick=()=>share(f);$('#mx').onclick=close}catch(e){console.error(e);close();toast('No se ha podido crear el póster')}finally{exporting=false;modalLock=false;fit();dirty=true}}
 function caption(){const s=trip().stops,cs=[...new Set(s.map(x=>x.cc).filter(Boolean))],pl=[...new Set(s.filter(x=>!x.home).map(x=>x.name))],n=new Set(s.map(x=>x.name)).size;return`${trip().name} ${cs.map(flag).join('')}\n${cs.length} ${cs.length===1?'país':'países'} · ${n} lugares · ${nf.format(tl.km)} km${tl.km>40075?` (${(tl.km/40075).toFixed(1).replace('.',',')} vueltas a la Tierra 🌍)`:''}\n${pl.slice(0,12).join(' · ')}${pl.length>12?'…':''}\n\n#viajes #travel #travelmap`}
@@ -2659,8 +2659,13 @@ function initMap(){try{map=new maplibregl.Map({container:'mapBox',style:style(),
   catch(e){mapErr=e;$('#stageWrap').insertAdjacentHTML('beforeend','<p class="hint" style="position:absolute;left:0;right:0;margin:auto;width:210px;text-align:center">Este navegador no puede mostrar el mapa 3D (WebGL desactivado).</p>');return}
   map.on('style.load',()=>{hlState={};if(!map.getLayer('cap'))map.addLayer(capLayer);dirty=true});
   map.on('data',e=>{dirty=true;});map.on('error',()=>{});
-  fetch('https://tiles.openfreemap.org/planet').then(r=>r.json()).then(j=>{if(j.tiles?.length){ofmTiles=j.tiles.map(u=>u.replace('https:','tc:'));const go=()=>exporting?setTimeout(go,2000):(ofmOK=true,restyle());go()}}).catch(()=>{})}
-const restyle=()=>{if(!map)return;map.setStyle(style(),{diff:true});try{if(!map.getLayer('cap'))map.addLayer(capLayer)}catch(e){}dirty=true};
+  if(!ofmOK)fetch('https://tiles.openfreemap.org/planet').then(r=>r.json()).then(j=>{if(j.tiles?.length){ofmTiles=j.tiles.map(u=>u.replace('https:','tc:'));const go=()=>exporting?setTimeout(go,2000):(ofmOK=true,restyle());go()}}).catch(()=>{})}
+// iOS puede retirar los gráficos 3D al salir de la app: se detecta y se rehace el mapa
+function mapOK(){try{return!!(map&&!map._removed&&map.style&&map.painter&&!map.painter.context.gl.isContextLost())}catch(e){return false}}
+let reviving=null;function reviveMap(){return reviving??=(async()=>{try{map?.remove()}catch(e){console.warn(e)}$('#mapBox').innerHTML='';matrix=null;hlState={};_bd=null;initMap();if(mapW&&map){try{map.resize()}catch(e){}}for(let w=0;w<9000;w+=50){try{if(map.getLayer('cap'))break}catch(e){}await nap(50)}
+  const ids=trip().stops.flatMap(s=>s.ph||[]);for(const i of ids){try{const b=await dbGet('ph:'+i);if(b)PH.set(i,await createImageBitmap(b))}catch(e){}}dirty=true})().finally(()=>{reviving=null})}
+let bgHit=false;document.addEventListener('visibilitychange',async()=>{if(document.hidden){if(exporting)bgHit=true;return}if(exporting||playing)setWake(true);_bd=null;dirty=true;if(exporting)return;await nap(700);if(!exporting&&!mapOK()){await reviveMap();if(!exporting)fit()}});
+const restyle=()=>{if(!mapOK())return;map.setStyle(style(),{diff:true});try{if(!map.getLayer('cap'))map.addLayer(capLayer)}catch(e){}dirty=true};
 
 /* ---- vista previa ---- */
 const stage=$('#stage'),G=stage.getContext('2d');let tl,T=0,playing=false,dirty=true,lastTs=0,exporting=false,cssW=100,cssH=100;
@@ -2677,7 +2682,7 @@ const IDLE={type:'idle',c:V(5,30),km:16500,b:0,pitch:0,done:0,s:0,card:0,out:0,i
 function paint(g,W,H,t,ready){const st=tl.stops.length?stateAt(tl,t,opt()):IDLE;if(!map)return st;if(!ready){camera(st);map.redraw()}drawFrame(g,W,H,map.getCanvas(),matrix,tl,st,opt(),th(),trip().name,CREDIT());return st}
 function loop(ts){requestAnimationFrame(loop);if(exporting||!tl||document.hidden||atHome)return;const dt=Math.min(.1,(ts-lastTs)/1000);lastTs=ts;
   if(playing){T+=dt;if(T>=tl.total){T=tl.total;setPlay(false)}dirty=true}
-  if(dirty){dirty=false;try{paint(G,stage.width,stage.height,T)}catch(e){console.error(e)}ui.time()}}
+  if(dirty&&mapOK()){dirty=false;try{paint(G,stage.width,stage.height,T)}catch(e){console.error(e)}ui.time()}}
 let wake;async function setWake(on){try{if(on)wake=await navigator.wakeLock?.request('screen');else{wake?.release();wake=null}}catch(e){}}
 function setPlay(p){if(p&&tl.stops.length<2){toast('Añade al menos dos paradas');return}if(p&&T>=tl.total-.05)T=0;playing=p;setWake(p);p?musicOn():musicOff();$('#bPlay').innerHTML=ic(p?'pause':'play');$('#bPlay').setAttribute('aria-label',p?'Pausar':'Reproducir');dirty=true}
 const mmss=s=>Math.floor(Math.round(s)/60)+':'+String(Math.round(s)%60).padStart(2,'0');
@@ -2830,10 +2835,11 @@ const camKey=s=>[...s.c,s.km,s.b,s.pitch].map(n=>n.toFixed(7)).join();
 const nap=ms=>new Promise(r=>setTimeout(r,ms));
 const _mc=new MessageChannel(),_mq=[];_mc.port1.onmessage=()=>_mq.shift()?.();const tick=()=>new Promise(r=>{_mq.push(r);_mc.port2.postMessage(0)}); // cede el paso sin el mínimo de 4 ms de setTimeout
 async function runExport(short,fps){
-  const[a,b]=FMT[opt().format],k=short/Math.min(a,b),W=Math.round(a*k/2)*2,H=Math.round(b*k/2)*2;let cancel=false;
-  modal(`<h2>Creando el vídeo</h2><div class="bar"><i id="xb"></i></div><p class="hint num" id="xt">Preparando…</p><button class="wide" id="xc">Cancelar</button>`);$('#card').onclick=null;modalLock=true;$('#xc').onclick=()=>cancel=true;
-  exporting=true;preId++;await setWake(true);map.triggerRepaint=()=>{}; // al exportar solo se dibuja cuando toca
-  let enc;const t0=performance.now();
+  if(exporting)return;const[a,b]=FMT[opt().format],k=short/Math.min(a,b),W=Math.round(a*k/2)*2,H=Math.round(b*k/2)*2;let cancel=false;
+  modal(`<h2>Creando el vídeo</h2><div class="bar"><i id="xb"></i></div><p class="hint num" id="xt">Preparando…</p><button class="wide" id="xc">Cancelar</button>`);$('#card').onclick=null;modalLock=true;$('#xc').onclick=()=>{cancel=true;$('#xt').textContent='Cancelando…'};
+  const say=(t,p)=>{const x=$('#xt'),y=$('#xb');if(x)x.textContent=t;if(y&&p!==undefined)y.style.width=p*100+'%'};
+  exporting=true;bgHit=false;preId++;try{localStorage.setItem('tripcut.exp','1')}catch(e){}await setWake(true);
+  let enc,err=null,outN=0,desc='';const t0=performance.now();
   try{
     if(!window.VideoEncoder)throw new Error('nocodec');
     const big=short>1080||!!window.__big,br=Math.round(W*H*fps*(fps>30?.11:.17)*(short>1440?.55:short>1080?.75:1)),cands=[...(short>1080?[['avc',fps>30?'avc1.640034':'avc1.640033'],['avc','avc1.640034'],['hevc','hvc1.1.6.L153.B0'],['hevc','hvc1.1.6.L156.B0']]:[]),['avc',fps>30||short>720?'avc1.64002a':'avc1.640028'],['avc','avc1.640033'],['avc','avc1.4d0028'],['avc','avc1.42e02a'],['vp9','vp09.00.41.08'],['av1','av01.0.08M.08']];let cfg,mc;
@@ -2843,40 +2849,48 @@ async function runExport(short,fps){
     const parts=[];let head=null,pos=0;const patches=[],onData=(d,at)=>{if(at<pos){patches.push([d.slice(),at]);return}if(!head)head=d.slice();else parts.push(new Blob([d]));pos=at+d.length};
     const ac=opt().music?await audioCfg():null,song=ac&&await tune();if(opt().music&&!song)toast(ac?'No hay ninguna canción elegida: el vídeo irá sin música':'Tu iOS no permite añadir música: el vídeo irá sin ella');
     const target=big?new Mp4Muxer.StreamTarget({onData,chunked:true,chunkSize:4*2**20}):new Mp4Muxer.ArrayBufferTarget();
-    const mux=new Mp4Muxer.Muxer({target,video:{codec:mc,width:W,height:H,frameRate:fps},...(song?{audio:{codec:ac.m,numberOfChannels:2,sampleRate:48000}}:{}),fastStart:big?false:'in-memory'});let err,thumb='';
-    enc=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});enc.configure(cfg);
+    const mux=new Mp4Muxer.Muxer({target,video:{codec:mc,width:W,height:H,frameRate:fps},...(song?{audio:{codec:ac.m,numberOfChannels:2,sampleRate:48000}}:{}),fastStart:big?false:'in-memory'});let thumb='',cv,g;
     if(song)await encodeAudio(mux,ac,tl.total);
-    const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d',{alpha:false});
-    const ts=short>1440?90:short>720?128:256;if(ts!==satTile&&opt().theme==='sat'){satTile=ts;restyle()}
-    const css=360,q=css/short;mapW=Math.round(W*q);mapH=Math.round(H*q);const box=$('#mapBox');box.style.width=mapW+'px';box.style.height=mapH+'px';map.setPixelRatio(.3);map.resize();
+    // cada codificador nuevo sigue justo detrás del último fotograma guardado
+    const newEnc=()=>{try{enc&&enc.state!=='closed'&&enc.close()}catch(e){}err=null;const me=enc=new VideoEncoder({output:(c,m)=>{if(me!==enc)return;try{const d=m?.decoderConfig?.description;if(d){const h=Array.from(new Uint8Array(d.buffer||d,d.byteOffset||0,d.byteLength)).join();if(desc&&h!==desc)throw new Error('desc');desc=h}mux.addVideoChunk(c,m);outN++}catch(e){err=e}},error:e=>{if(me===enc)err=e||new Error('enc')}});enc.configure(cfg);cv=document.createElement('canvas');cv.width=W;cv.height=H;g=cv.getContext('2d',{alpha:false})};
+    const ts=short>1440?90:short>720?128:256,q=360/short;let draw=false;
+    const setup=()=>{map.triggerRepaint=()=>{}; // al exportar solo se dibuja cuando toca
+      if(ts!==satTile&&opt().theme==='sat'){satTile=ts;restyle()}mapW=Math.round(W*q);mapH=Math.round(H*q);const box=$('#mapBox');box.style.width=mapW+'px';box.style.height=mapH+'px';map.setPixelRatio(draw?short/360:.3);map.resize();if(draw&&map.getLayer('lo'))map.setLayoutProperty('lo','visibility','none')};
+    const RETRY=new Error('retomar'),check=()=>{if(cancel)throw new Error('cancel');if(bgHit||document.hidden||!mapOK())throw RETRY};
+    const recover=async()=>{say(document.hidden?'En pausa':'Retomando donde se quedó…');while(document.hidden&&!cancel)await nap(250);if(cancel)throw new Error('cancel');say('Retomando donde se quedó…');await nap(500);bgHit=false;setWake(true);[...BM.keys()].forEach(dropBM);await reviveMap();if(!mapOK())throw new Error('mapa');setup()};
+    if(!mapOK())await reviveMap();if(!mapOK())throw new Error('mapa');setup();
     // 1) recorrido rápido a baja resolución que solo descarga el mapa
-    const N=Math.ceil(tl.total*fps-1e-6),STEP=1/6;let seen0='';rec=[];
-    for(let t=0;t<=tl.total;t+=STEP){if(cancel)throw new Error('cancel');const st=stateAt(tl,t,opt()),k=camKey(st);recT=t;if(k!==seen0){seen0=k;camera(st);map.redraw()}
-      await nap(0);for(let w=0;pend>=40&&w<4000&&!cancel;w+=15)await nap(15);$('#xb').style.width=t/tl.total*100+'%';$('#xt').textContent='Descargando el mapa… '+Math.round(t/tl.total*100)+' %'}
+    const N=Math.ceil(tl.total*fps-1e-6),STEP=1/6;let seen0='',tries=0;rec=[];
+    for(let t=0;t<=tl.total;){try{check();const st=stateAt(tl,t,opt()),k=camKey(st);recT=t;if(k!==seen0){seen0=k;camera(st);map.redraw()}
+      await nap(0);for(let w=0;pend>=40&&w<4000&&!cancel;w+=15)await nap(15);say('Descargando el mapa… '+Math.round(t/tl.total*100)+' %',t/tl.total);t+=STEP}catch(e){if(e.message==='cancel'||++tries>6)throw e;console.warn(e);seen0='';await recover()}}
     for(let w=0;pend&&w<12000&&!cancel;w+=50)await nap(50);
     await Promise.race([hlWait,nap(6000)]);syncCountries();
-    const ahead=rec;rec=null;if(map.getLayer('lo'))map.setLayoutProperty('lo','visibility','none');
-    let ap=0;const tm={map:performance.now()-t0,wait:0,enc:0};
-    // 2) dibujo y codificación
-    map.setPixelRatio(short/css);map.resize();const t1=performance.now();let budget=2500,bad=0,prev='',prevPic='';
-    for(let i=0;i<N;i++){ if(cancel)throw new Error('cancel');if(err)throw err;
-      const t=i/fps,st=stateAt(tl,t,opt()),key=camKey(st),same=key===prev;prev=key;while(ap<ahead.length&&ahead[ap][0]<=t+1.5&&BM.size<140){decodeAhead(ahead[ap][1],ahead[ap][0]);ap++}
-      if(i%15===0)for(const[u,b]of BM)if(b.t<t-1)dropBM(u);
-      const pic=st.type==='stay'&&!tl.phN[st.i]&&!(opt().dateLine&&tl.dep[st.i]!==null)?key+'|'+st.i+'|'+(st.u>.5)+(tl.legs[st.i-1]&&tl.legs[st.i]&&(tl.legs[st.i-1].mode!==tl.legs[st.i].mode||tl.legs[st.i-1].air!==tl.legs[st.i].air)?i:''):'',redo=!pic||pic!==prevPic;prevPic=pic;
-      if(redo){camera(st);map.redraw()}
-      let w=0;if(!same)while(!map.areTilesLoaded()&&w<budget&&!cancel){const a=performance.now();await(w<8?tick():nap(4));w+=performance.now()-a}tm.wait+=w;
-      if(w)map.redraw();if(w>=budget){if(++bad>2)budget=250}else if(w)bad=0;
-      if(redo)paint(g,W,H,t,true); // en las pausas la imagen no cambia: se reutiliza
-      if(!thumb&&(st.type==='hold'||i===N-1)){const c=document.createElement('canvas');c.width=Math.round(180*Math.min(1,W/H*1.2));c.height=Math.round(c.width*H/W);c.getContext('2d').drawImage(cv,0,0,c.width,c.height);thumb=c.toDataURL('image/jpeg',.72)}
-      const fr=new VideoFrame(cv,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});enc.encode(fr,{keyFrame:i%(fps*2)===0});fr.close();
-      {const a=performance.now();while(enc.encodeQueueSize>(big?3:8))await nap(2);tm.enc+=performance.now()-a}
-      if(i%5===0){const p=(i+1)/N,el=(performance.now()-t1)/1000;$('#xb').style.width=p*100+'%';$('#xt').textContent=`Dibujando… ${Math.round(p*100)} %`+(el>4?` · quedan unos ${mmss(el/p-el)}`:'');await tick()}}
-    await enc.flush();mux.finalize();
+    const ahead=rec;rec=null;const tm={map:performance.now()-t0,wait:0,enc:0};
+    // 2) dibujo y codificación; si iOS lo interrumpe, se retoma desde el último fotograma guardado
+    draw=true;let ready_=false,budget,bad,prev,prevPic,ap,i=0,last=-1,t1=performance.now(),i0=0;const tS=t1;tries=0;
+    for(;;){try{
+      check();if(!ready_){if(!map.getLayer('cap'))throw RETRY;setup();newEnc();ready_=true;budget=2500;bad=0;prev=prevPic='';i=i0=outN;t1=performance.now();for(ap=0;ap<ahead.length&&ahead[ap][0]<i/fps-1;)ap++}
+      for(;i<N;i++){check();if(err)throw err;if(enc.state!=='configured')throw RETRY;
+        const t=i/fps,st=stateAt(tl,t,opt()),key=camKey(st),same=key===prev;prev=key;while(ap<ahead.length&&ahead[ap][0]<=t+1.5&&BM.size<140){decodeAhead(ahead[ap][1],ahead[ap][0]);ap++}
+        if(i%15===0)for(const[u,b]of BM)if(b.t<t-1)dropBM(u);
+        const pic=st.type==='stay'&&!tl.phN[st.i]&&!(opt().dateLine&&tl.dep[st.i]!==null)?key+'|'+st.i+'|'+(st.u>.5)+(tl.legs[st.i-1]&&tl.legs[st.i]&&(tl.legs[st.i-1].mode!==tl.legs[st.i].mode||tl.legs[st.i-1].air!==tl.legs[st.i].air)?i:''):'',redo=!pic||pic!==prevPic;prevPic=pic;
+        if(redo){camera(st);map.redraw()}
+        let w=0;if(!same)while(!map.areTilesLoaded()&&w<budget&&!cancel&&!bgHit){const a=performance.now();await(w<8?tick():nap(4));w+=performance.now()-a}tm.wait+=w;check();
+        if(w)map.redraw();if(w>=budget){if(++bad>2)budget=250}else if(w)bad=0;
+        if(redo)paint(g,W,H,t,true); // en las pausas la imagen no cambia: se reutiliza
+        check();if(!thumb&&(st.type==='hold'||i===N-1)){const c=document.createElement('canvas');c.width=Math.round(180*Math.min(1,W/H*1.2));c.height=Math.round(c.width*H/W);c.getContext('2d').drawImage(cv,0,0,c.width,c.height);thumb=c.toDataURL('image/jpeg',.72)}
+        const fr=new VideoFrame(cv,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});try{enc.encode(fr,{keyFrame:i===i0||i%(fps*2)===0})}finally{fr.close()}
+        {const a=performance.now();while(enc.encodeQueueSize>(big?3:8)){if(err)throw err;check();if(enc.state!=='configured'||performance.now()-a>9000)throw RETRY;await nap(2)}tm.enc+=performance.now()-a}
+        if(i%5===0){const p=(i+1)/N,el=(performance.now()-t1)/1000,dn=i+1-i0;say(`Dibujando… ${Math.round(p*100)} %`+(el>4?` · quedan unos ${mmss(el/dn*(N-i-1))}`:''),p);await tick()}}
+      await Promise.race([enc.flush(),nap(25000).then(()=>{throw RETRY})]);if(err)throw err;if(outN<N)throw RETRY;break
+    }catch(e){if(e.message==='cancel'||e.message==='desc')throw e;console.warn('exportación interrumpida en',outN,e);if(outN>last){last=outN;tries=0}if(++tries>5)throw e;ready_=false;await recover()}}
+    mux.finalize();
     if(big)for(const[d,at]of patches){if(at+d.length>head.length)throw new Error('mux');head.set(d,at)}
-    const ms=(performance.now()-t1)/N,rk=Object.keys(RES).find(k=>RES[k]===short);if(rk){(DB.sp??={})[rk]=Math.round(ms*10)/10;save()}
+    const ms=(performance.now()-t1)/Math.max(1,N-i0),rk=Object.keys(RES).find(k=>RES[k]===short);if(rk&&N-i0>N/2){(DB.sp??={})[rk]=Math.round(ms*10)/10;save()}
     done(new File(big?[head,...parts]:[target.buffer],fname()+'.mp4',{type:'video/mp4'}),(performance.now()-t0)/1000,tm,{name:trip().name,dur:tl.total,w:W,h:H,fps,res:rk||short+'p',km:tl.km,thumb})
-  }catch(e){if(e.message==='cancel'){close();toast('Exportación cancelada')}else{console.error(e);modal(`<h2>No se ha podido crear el vídeo</h2><p class="hint">${e.message==='nocodec'?'Este navegador no permite crear vídeo. En iPhone necesitas iOS 16.4 o posterior.':'Prueba en 720p o cierra otras apps e inténtalo otra vez.'}</p><button class="wide" id="mx">Cerrar</button>`);$('#mx').onclick=close}}
-  finally{rec=null;if(satTile!==256){satTile=256;restyle()}[...BM.keys()].forEach(dropBM);try{enc&&enc.state!=='closed'&&enc.close()}catch(e){}delete map.triggerRepaint;if(map.getLayer('lo'))map.setLayoutProperty('lo','visibility','visible');exporting=false;modalLock=false;setWake(false);fit();dirty=true;needRoads()}}
+  }catch(e){modalLock=false;if(e.message==='cancel'){close();toast('Exportación cancelada')}else{console.error(e);modal(`<h2>No se ha podido crear el vídeo</h2><p class="hint">${e.message==='nocodec'?'Este navegador no permite crear vídeo. En iPhone necesitas iOS 16.4 o posterior.':'El iPhone ha interrumpido la exportación varias veces. Puedes intentarlo otra vez, mejor en 720p y con la app abierta.'}</p><button class="wide pri" id="xr">Intentar de nuevo</button><button class="wide" id="mx">Cerrar</button>`);$('#mx').onclick=close;$('#xr').onclick=()=>{close();runExport(short,fps)}}}
+  finally{exporting=false;modalLock=false;bgHit=false;rec=null;try{localStorage.removeItem('tripcut.exp')}catch(e){}const safe=f=>{try{f()}catch(e){console.warn(e)}};safe(()=>enc&&enc.state!=='closed'&&enc.close());safe(()=>[...BM.keys()].forEach(dropBM));safe(()=>setWake(false));
+    satTile=256;if(!mapOK())await reviveMap().catch(()=>{});safe(()=>{delete map.triggerRepaint});safe(restyle);safe(()=>{if(map.getLayer('lo'))map.setLayoutProperty('lo','visibility','visible')});safe(fit);dirty=true;safe(needRoads)}}
 let lastURL;/* historial de vídeos (IndexedDB, en el propio dispositivo) */
 const vdb=()=>new Promise((ok,ko)=>{const q=indexedDB.open('tripcut',1);q.onupgradeneeded=()=>{q.result.createObjectStore('info',{keyPath:'id'});q.result.createObjectStore('file')};q.onsuccess=()=>ok(q.result);q.onerror=()=>ko(q.error)});
 const vtx=async(mode,fn)=>{const d=await vdb();try{return await new Promise((ok,ko)=>{const t=d.transaction(['info','file'],mode),q=fn(t.objectStore('info'),t.objectStore('file'));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>ko(t.error)})}finally{d.close()}};
@@ -2891,6 +2905,6 @@ async function playVideo(v){let b;try{b=await vtx('readonly',(i,x)=>x.get(v.id))
 function done(f,secs,tm,meta){vSave(f,meta).then(ok=>{const h=$('#vs');if(h)h.textContent=ok?'Guardado también en Mis vídeos.':'No cabe en Mis vídeos: guárdalo o compártelo antes de cerrar.'});if(lastURL)URL.revokeObjectURL(lastURL);lastURL=URL.createObjectURL(f);window.__last=f;modal(`<h2>Vídeo listo</h2><video id="exVid" src="${lastURL}" controls playsinline loop muted autoplay></video><p class="hint num">${(f.size/1e6).toFixed(1).replace('.',',')} MB · creado en ${mmss(secs)}<br><small>Mapa ${mmss(tm.map/1000)} · dibujo ${mmss(secs-(tm.map+tm.wait+tm.enc)/1000)} · esperas ${mmss(tm.wait/1000)} · vídeo ${mmss(tm.enc/1000)}</small><br><span id="vs"></span></p><button class="wide pri" id="sv">Guardar o compartir</button><button class="wide" id="mx">Cerrar</button>`);$('#sv').onclick=()=>share(f);$('#mx').onclick=close}
 
 /* arranque */
-initMap();tl=buildTimeline(trip().stops,opt(),ROADS);ui.head();ui.themes();ui.body();setPlay(false);fit();rebuild();requestAnimationFrame(loop);setTimeout(prefetch,2500);loadPhotos();setTimeout(cleanPhotos,6000);bootHome();
+initMap();tl=buildTimeline(trip().stops,opt(),ROADS);ui.head();ui.themes();ui.body();setPlay(false);fit();rebuild();requestAnimationFrame(loop);setTimeout(prefetch,2500);loadPhotos();setTimeout(cleanPhotos,6000);try{if(localStorage.getItem('tripcut.exp')){localStorage.removeItem('tripcut.exp');setTimeout(()=>toast('iOS cerró la app durante la exportación. Vuelve a exportar el viaje.'),900)}}catch(e){}bootHome();
 </script>
 </body></html>
